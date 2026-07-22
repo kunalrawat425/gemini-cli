@@ -15,6 +15,7 @@ import {
 } from 'vitest';
 
 import EventEmitter from 'node:events';
+import fs from 'node:fs';
 import type { Readable } from 'node:stream';
 import { type ChildProcess } from 'node:child_process';
 import {
@@ -811,6 +812,45 @@ describe('ShellExecutionService', () => {
 
       await ShellExecutionService.kill(handle.pid!);
       expect(mockWriteStream.end).toHaveBeenCalled();
+    });
+
+    it('should clean up the temporary directory when the background process is terminated', async () => {
+      const abortController = new AbortController();
+      const handle = await ShellExecutionService.execute(
+        'long-running-pty',
+        '/',
+        onOutputEventMock,
+        abortController.signal,
+        true,
+        shellExecutionConfig,
+      );
+
+      const mockFsPromisesRm = vi
+        .spyOn(fs.promises, 'rm')
+        .mockResolvedValue(undefined);
+      const tempDir = '/tmp/gemini-shell-mock-test';
+
+      // Background the process with a temp directory
+      ShellExecutionService.background(
+        handle.pid!,
+        'default',
+        'long-running-pty',
+        tempDir,
+      );
+
+      const result = await handle.result;
+      expect(result.backgrounded).toBe(true);
+
+      // Kill/terminate the process
+      await ShellExecutionService.kill(handle.pid!);
+
+      // Verify tempDir was deleted via fs.promises.rm
+      expect(mockFsPromisesRm).toHaveBeenCalledWith(tempDir, {
+        recursive: true,
+        force: true,
+      });
+
+      mockFsPromisesRm.mockRestore();
     });
 
     it('should continue logging after backgrounding for child_process', async () => {

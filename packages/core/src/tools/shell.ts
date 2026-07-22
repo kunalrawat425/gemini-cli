@@ -707,7 +707,12 @@ export class ShellToolInvocation extends BaseToolInvocation<
           const sessionId = this.context.config?.getSessionId?.() ?? 'default';
           const delay = this.params.delay_ms ?? BACKGROUND_DELAY_MS;
           setTimeout(() => {
-            ShellExecutionService.background(pid, sessionId, strippedCommand);
+            ShellExecutionService.background(
+              pid,
+              sessionId,
+              strippedCommand,
+              tempDir,
+            );
           }, delay);
 
           // Wait for the delay amount to see if command returns quickly

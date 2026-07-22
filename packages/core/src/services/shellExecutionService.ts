@@ -291,6 +291,7 @@ export class ShellExecutionService {
   private static activeChildProcesses = new Map<number, ActiveChildProcess>();
   private static backgroundLogPids = new Set<number>();
   private static backgroundLogStreams = new Map<number, fs.WriteStream>();
+  private static backgroundTempDirs = new Map<number, string>();
   private static backgroundProcessHistory = new Map<
     string, // sessionId
     Map<number, BackgroundProcessRecord>
@@ -341,6 +342,19 @@ export class ShellExecutionService {
     }
 
     this.backgroundLogPids.delete(pid);
+
+    const tempDir = this.backgroundTempDirs.get(pid);
+    if (tempDir) {
+      this.backgroundTempDirs.delete(pid);
+      try {
+        await fs.promises.rm(tempDir, { recursive: true, force: true });
+      } catch (e) {
+        debugLogger.warn(
+          `Failed to cleanup temp dir ${tempDir} for pid ${pid}:`,
+          e,
+        );
+      }
+    }
   }
 
   /**
@@ -1417,7 +1431,15 @@ export class ShellExecutionService {
    *
    * @param pid The process ID of the target PTY.
    */
-  static background(pid: number, sessionId?: string, command?: string): void {
+  static background(
+    pid: number,
+    sessionId?: string,
+    command?: string,
+    tempDir?: string,
+  ): void {
+    if (tempDir) {
+      this.backgroundTempDirs.set(pid, tempDir);
+    }
     const activePty = this.activePtys.get(pid);
     const activeChild = this.activeChildProcesses.get(pid);
 
@@ -1621,6 +1643,7 @@ export class ShellExecutionService {
     this.activeChildProcesses.clear();
     this.backgroundLogPids.clear();
     this.backgroundLogStreams.clear();
+    this.backgroundTempDirs.clear();
     this.backgroundProcessHistory.clear();
   }
 }
