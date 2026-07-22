@@ -10,6 +10,7 @@ import {
   GeminiEventType,
   type ServerGeminiToolCallRequestEvent,
   type ServerGeminiErrorEvent,
+  type ServerGeminiFinishedEvent,
 } from './turn.js';
 import type { GenerateContentResponse, Part, Content } from '@google/genai';
 import { reportError } from '../utils/errorReporting.js';
@@ -130,6 +131,10 @@ describe('Turn', () => {
       expect(events).toEqual([
         { type: GeminiEventType.Content, value: 'Hello' },
         { type: GeminiEventType.Content, value: ' world' },
+        {
+          type: GeminiEventType.Finished,
+          value: { reason: undefined, usageMetadata: undefined },
+        },
       ]);
       expect(turn.getDebugResponses().length).toBe(2);
     });
@@ -167,7 +172,7 @@ describe('Turn', () => {
         events.push(event);
       }
 
-      expect(events.length).toBe(2);
+      expect(events.length).toBe(3);
       const event1 = events[0] as ServerGeminiToolCallRequestEvent;
       expect(event1.type).toBe(GeminiEventType.ToolCallRequest);
       expect(event1.value).toEqual(
@@ -193,6 +198,13 @@ describe('Turn', () => {
         expect.stringMatching(/^tool2__tool2_\d{13}_\d+$/),
       );
       expect(turn.pendingToolCalls[1]).toEqual(event2.value);
+
+      const event3 = events[2] as ServerGeminiFinishedEvent;
+      expect(event3.type).toBe(GeminiEventType.Finished);
+      expect(event3.value).toEqual({
+        reason: undefined,
+        usageMetadata: undefined,
+      });
       expect(turn.getDebugResponses().length).toBe(1);
     });
 
@@ -321,7 +333,7 @@ describe('Turn', () => {
         events.push(event);
       }
 
-      expect(events.length).toBe(3);
+      expect(events.length).toBe(4);
 
       // Assertions for each specific tool call event
       const event1 = events[0] as ServerGeminiToolCallRequestEvent;
@@ -343,6 +355,13 @@ describe('Turn', () => {
         callId: 'generic_tool__fc3',
         name: 'generic_tool',
         args: {},
+      });
+
+      const event4 = events[3] as ServerGeminiFinishedEvent;
+      expect(event4.type).toBe(GeminiEventType.Finished);
+      expect(event4.value).toEqual({
+        reason: undefined,
+        usageMetadata: undefined,
       });
     });
 
@@ -439,6 +458,13 @@ describe('Turn', () => {
         {
           type: GeminiEventType.Content,
           value: 'Response without finish reason',
+        },
+        {
+          type: GeminiEventType.Finished,
+          value: {
+            reason: undefined,
+            usageMetadata: undefined,
+          },
         },
       ]);
     });
@@ -622,6 +648,10 @@ describe('Turn', () => {
 
       expect(events).toEqual([
         { type: GeminiEventType.Content, value: 'Some text.' },
+        {
+          type: GeminiEventType.Finished,
+          value: { reason: undefined, usageMetadata: undefined },
+        },
       ]);
       // No Citation event (but we do get a Finished event with undefined reason)
       expect(events.some((e) => e.type === GeminiEventType.Citation)).toBe(
@@ -733,6 +763,10 @@ describe('Turn', () => {
       expect(events).toEqual([
         { type: GeminiEventType.Retry },
         { type: GeminiEventType.Content, value: 'Success' },
+        {
+          type: GeminiEventType.Finished,
+          value: { reason: undefined, usageMetadata: undefined },
+        },
       ]);
     });
 
@@ -778,7 +812,13 @@ describe('Turn', () => {
         events.push(event);
       }
 
-      expect(events).toEqual([expectedEvent]);
+      expect(events).toEqual([
+        expectedEvent,
+        {
+          type: GeminiEventType.Finished,
+          value: { reason: undefined, usageMetadata: undefined },
+        },
+      ]);
     });
 
     it('should process all parts when thought is first part in chunk', async () => {

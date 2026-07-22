@@ -278,6 +278,9 @@ export class Turn {
         apiHistoryOverride,
       );
 
+      let lastUsageMetadata: GenerateContentResponseUsageMetadata | undefined =
+        undefined;
+
       for await (const streamEvent of responseStream) {
         if (signal?.aborted) {
           yield { type: GeminiEventType.UserCancelled };
@@ -309,6 +312,10 @@ export class Turn {
         // Assuming other events are chunks with a `value` property
         const resp = streamEvent.value;
         if (!resp) continue; // Skip if there's no response body
+
+        if (resp.usageMetadata) {
+          lastUsageMetadata = resp.usageMetadata;
+        }
 
         // Log RAG trace if enabled (only once per turn to avoid log bloat on streams)
         if (
@@ -399,6 +406,16 @@ export class Turn {
             },
           };
         }
+      }
+
+      if (!this.finishReason) {
+        yield {
+          type: GeminiEventType.Finished,
+          value: {
+            reason: undefined,
+            usageMetadata: lastUsageMetadata,
+          },
+        };
       }
     } catch (e) {
       if (signal.aborted) {
